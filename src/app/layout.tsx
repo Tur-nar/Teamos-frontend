@@ -1,38 +1,42 @@
 import type { Metadata } from "next";
-import { Poppins } from "next/font/google";
+import { IBM_Plex_Mono, IBM_Plex_Sans } from "next/font/google";
+import "@/styles/globals.css";
+import { ApplicationProviders } from "@/providers/application-providers";
 
-import "./globals.css";
-import Providers from "./providers";
+const ibmPlexSans = IBM_Plex_Sans({
+  variable: "--font-plex-sans",
+  subsets: ["latin"],
+  weight: ["400", "500", "600", "700"],
+});
 
-const poppins = Poppins({
-    variable: "--font-poppins",
-    subsets: ["latin"],
-    weight: ["300", "400", "500", "600", "700"],
-    display: "swap",
+const ibmPlexMono = IBM_Plex_Mono({
+  variable: "--font-plex-mono",
+  subsets: ["latin"],
+  weight: ["400", "500", "600"],
 });
 
 export const metadata: Metadata = {
-    title: "TM-Management",
-    description: "Enterprise-grade multi-tenant team management platform",
+  title: "TM-Management",
+  description: "Advance Task management system for your team",
 };
 
-export default function RootLayout({
-    children,
-}: Readonly<{
-    children: React.ReactNode;
-}>) {
-    return (
-        <html
-            lang="en"
-            className={`${poppins.variable} h-full antialiased`}
-            suppressHydrationWarning
-            data-scroll-behavior="smooth"
-        >
-            <body className="min-h-full flex flex-col font-sans">
-                <Providers>
-                    {children}
-                </Providers>
-            </body>
-        </html>
-    );
+export default function RootLayout({ children }: LayoutProps<"/">) {
+  return (
+    <html
+      lang="en"
+      suppressHydrationWarning
+      className={`${ibmPlexSans.variable} ${ibmPlexMono.variable} h-full antialiased`}
+    >
+      <head>
+        <script
+          dangerouslySetInnerHTML={{
+            __html: `(function(){try{var p=localStorage.getItem("teamos-theme");var d=p==="dark"||(p==="system"||p===null)&&window.matchMedia("(prefers-color-scheme: dark)").matches;document.documentElement.classList.toggle("dark",d);document.documentElement.dataset.theme=p==="light"||p==="dark"||p==="system"?p:"system"}catch(e){}})();`,
+          }}
+        />
+      </head>
+      <body className="min-h-full flex flex-col">
+        <ApplicationProviders>{children}</ApplicationProviders>
+      </body>
+    </html>
+  );
 }
