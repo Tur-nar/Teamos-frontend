@@ -29,9 +29,11 @@ export function useSignIn() {
 
   return useMutation({
     mutationFn: (payload: SignInValues) => SignInApi(payload),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: authKeys.session() });
-      queryClient.invalidateQueries({ queryKey: authKeys.user() });
+    onSuccess: async () => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: authKeys.session() }),
+        queryClient.invalidateQueries({ queryKey: authKeys.user() }),
+      ]);
     },
   });
 }
@@ -41,9 +43,11 @@ export function useSignUp() {
 
   return useMutation({
     mutationFn: (payload: SignUpValues) => SignUpApi(payload),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: authKeys.session() });
-      queryClient.invalidateQueries({ queryKey: authKeys.user() });
+    onSuccess: async () => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: authKeys.session() }),
+        queryClient.invalidateQueries({ queryKey: authKeys.user() }),
+      ]);
     },
   });
 }
@@ -65,8 +69,8 @@ export function useVerifyEmail() {
 
   return useMutation({
     mutationFn: (token: string) => VerifyEmailApi(token),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: authKeys.session() });
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: authKeys.session() });
     },
   });
 }
@@ -88,9 +92,11 @@ export function useCompleteOnboarding() {
 
   return useMutation({
     mutationFn: () => CompleteOnboardingApi(),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: authKeys.session() });
-      queryClient.invalidateQueries({ queryKey: authKeys.user() });
+    onSuccess: async () => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: authKeys.session() }),
+        queryClient.invalidateQueries({ queryKey: authKeys.user() }),
+      ]);
     },
   });
 }

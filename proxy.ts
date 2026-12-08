@@ -74,6 +74,14 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
     return NextResponse.next();
   }
 
+  // Better Auth session cookies belong to the API host. When the frontend runs
+  // on a different hostname (e.g. localhost -> Render), edge proxy cannot read
+  // the API cookie, so client-side SessionGuard handles route protection.
+  const apiUrl = new URL(getPublicApiUrl());
+  if (apiUrl.hostname !== request.nextUrl.hostname) {
+    return NextResponse.next();
+  }
+
   if (!hasSessionCookie(request)) {
     if (isPublicRoute(pathname)) {
       return NextResponse.next();

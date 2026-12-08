@@ -40,9 +40,11 @@ export function useCreateOrganization() {
   return useMutation({
     mutationFn: (payload: CreateOrganizationValues) =>
       CreateOrganizationApi(payload),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: organizationKeys.list() });
-      queryClient.invalidateQueries({ queryKey: authKeys.session() });
+    onSuccess: async () => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: organizationKeys.list() }),
+        queryClient.invalidateQueries({ queryKey: authKeys.session() }),
+      ]);
     },
   });
 }
@@ -52,9 +54,11 @@ export function useAcceptInvitation() {
 
   return useMutation({
     mutationFn: (invitationId: string) => AcceptInvitationApi(invitationId),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: organizationKeys.all });
-      queryClient.invalidateQueries({ queryKey: authKeys.session() });
+    onSuccess: async () => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: organizationKeys.all }),
+        queryClient.invalidateQueries({ queryKey: authKeys.session() }),
+      ]);
     },
   });
 }
@@ -65,9 +69,11 @@ export function useSetActiveOrganization() {
   return useMutation({
     mutationFn: (payload: SetActiveOrganizationValues) =>
       SetActiveOrganizationApi(payload),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: authKeys.session() });
-      queryClient.invalidateQueries({ queryKey: organizationKeys.all });
+    onSuccess: async () => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: authKeys.session() }),
+        queryClient.invalidateQueries({ queryKey: organizationKeys.all }),
+      ]);
     },
   });
 }
