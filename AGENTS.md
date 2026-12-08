@@ -1,6 +1,6 @@
 <!-- BEGIN:nextjs-agent-rules -->
 
-## This is NOT the Next.js you know
+# This is NOT the Next.js you know
 
 This version has breaking changes — APIs, conventions, and file structure may all differ from your training data. Read the relevant guide in `node_modules/next/dist/docs/` (resolved from this file's directory; in monorepos the `next` package may not be visible from the repo root) before writing any code. Heed deprecation notices.
 
@@ -12,128 +12,169 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 AI coding agent conventions for this codebase. Assume competence, skip basics, follow these without re-asking.
 
 ## 1. Project Context
-- **Project:** TeamOS frontend (Task Management Pro).
-- **Package manager:** npm.
-- **Node.js:** No project version is specified in `package.json`.
+- **Project:** TM-Management
+- **Package manager:** npm · **Node:** v26.4.0 · **Next.js:** v16.2.10
 
-## 2. Current State and Stack
-
-The authentication and protected-workspace foundation and the organization-creator onboarding wizard are implemented. The root `/` page remains the Next.js starter placeholder. Existing application routes include sign-in, sign-up, organization-slug sign-in, email verification, onboarding, and the dashboard. Public invitation previews, pending-invitation acceptance, and the organization switcher UI remain unimplemented.
-
-### Installed dependencies
-
-See `package.json` for the current manifest. The implemented stack includes Next.js `16.4.6`, React `19.3.0`, Better Auth `^1.7.29`, Axios `^1.21.1`, TanStack Query v5, Tailwind CSS `4.3.3`, TypeScript `^5`, and ESLint `^9`. The repository also includes the shadcn CLI and shared UI primitives.
-
-Available scripts are `npm run dev`, `npm run build`, `npm run start`, and `npm run lint`. No Node.js version is specified in `package.json`, and no test framework or test script is configured.
-
-### Implemented
-
-- Better Auth cookie-session integration for sign-up, sign-in, verification, session reads, sign-out, and active-organization selection.
-- The credentialed Axios client for custom NestJS endpoints and a validated current-user membership service.
-- TanStack Query provider and user-keyed membership queries.
-- Session/onboarding routing, protected workspace access checks, and a reachable dashboard sign-out control.
-- The creator onboarding wizard for workspace details, optional logo and brand color, organization activation, optional teammate invitations, and onboarding completion.
-- `src/proxy.ts` for early authentication-route redirects. It does not replace the client-side session and membership guard.
-
-The onboarding route is guarded by the confirmed session and only admits verified users with `onboarded: false`. The wizard confirms active organization context and a matching membership before allowing invitation or completion steps. If activation or membership confirmation fails after organization creation, retry reuses that organization during the current page session instead of creating another.
-
-Do not describe public invitation previews, pending-invitation acceptance, or organization switching as implemented; those remain separate journeys.
+## 2. Stack
+Next.js (App Router only) · TypeScript strict · shadcn/ui · Tailwind · TanStack Query v5 · Lucide React · Framer Motion / GSAP (§8) · React Hook Form + Zod.
+Don't introduce a different UI/animation/data-fetching/icon library without asking. Flag it if something in this stack seems wrong for a task — don't silently swap it.
 
 ## 3. Core Principles
-- Prefer Server Components. Add `"use client"` only where interactivity, React client hooks, or browser APIs require it, and keep the client boundary as narrow as practical.
-- Avoid premature abstractions. Prefer small composable components and follow established code patterns.
-- Verify API shapes against project documentation or existing backend types. Do not invent contracts.
+- **Server Components by default.** `"use client"` only for interactivity/hooks/browser APIs — push the boundary as far down the tree as possible.
+- **Server state → TanStack Query. Client/UI state → React state.** Never `useState`+`useEffect` to mirror data a query already owns.
+- **No premature abstraction.** Duplicate twice before building a generic/config-driven component.
+- **Composition over configuration** — small composable components, not 15 boolean props.
+- **Verify, don't assume.** Confirm a package exists before installing, confirm a backend shape against real types/`.api.ts` before inventing one, confirm existing patterns before introducing new ones (see §12).
 
-## 4. Selected Architecture Decisions
+## 4. Folder Structure
+```
+app/
+├── (auth)/                # public routes, no sidebar
+├── (dashboard)/layout.tsx # protected routes, shared layout
+├── layout.tsx             # root — providers go here
+components/
+├── ui/                    # shadcn-generated — don't hand-edit
+├── common/                # Navbar, Sidebar, PageHeader, EmptyState
+├── forms/                 # LoginForm, RegisterForm, etc.
+hooks/                     # useUser.ts, useDepartment.ts — one file per feature
+lib/
+├── api/client.ts          # Axios instance + interceptors
+├── api/<feature>.api.ts   # one file per feature
+├── query-client.ts
+├── utils.ts               # cn() + helpers
+providers/                 # QueryProvider, AuthProvider — composed once in root layout
+store/                     # Zustand — global client state only (auth token, current user)
+types/<feature>.types.ts   # flat, per-domain — no feature folders
+constants/routes.ts        # all route strings, one source of truth
+constants/query-keys.ts    # all query key factories, one source of truth
+proxy.ts                   # route protection at the edge
+```
+**Type-first at the top level** (`components/`, `hooks/`, `lib/`, `types/` separated by kind), feature-grouped within. `lib/api/`, `types/`, `components/forms/` stay flat — one file per feature, no folder for a single file. If `proxy.ts` already guards a route group, don't re-check auth inside every page.
 
-The roadmap and phase documents are the sources for product phases and detailed API contracts. Keep their endpoint definitions, phase responsibilities, and changing product details there rather than duplicating them in this file. If those documents conflict, flag the conflict and ask; do not choose a value or invent a contract.
+## 6. shadcn/ui
+- Check shadcn first for every UI need (dialog, dropdown, tooltip, select, command palette, etc.) before hand-building or reaching for a native API.
+- Never native `alert()`/`confirm()`/`prompt()` — use `Dialog`/`AlertDialog`.
+- Toasts through shadcn's Sonner-based toast only — not `react-hot-toast`, not the deprecated `use-toast`.
+- `components/ui/` is generated — wrap and extend, don't edit internals (theme-token setup at install time is the one exception).
+- `cva` for variants, `cn()` for all conditional classNames — no string concatenation.
 
-### Unresolved
-
-- Project documents disagree about some organization limits and invitation settings. Consult the relevant documents and ask the developer; do not choose or copy a value here.
-- The `x-org-id` header is described differently across endpoint documentation. Follow the relevant endpoint contract and do not assume a global requirement.
-
-### Authentication and API boundaries
-
-- The documented authentication choice is Better Auth with its organization plugin and cookie based sessions. The frontend must not read or store session, access, or refresh tokens.
-- Better Auth handles authentication and organization operations under `/api/auth`. Custom NestJS endpoints are under `/api/v1`.
-- The documented Axios setup uses `withCredentials: true` for custom API requests.
-- For requests that require an active organization, set it through Better Auth as specified by the applicable phase documentation. The `x-org-id` header is endpoint specific in the documentation; do not require or add it globally.
-- Do not invent backend endpoints, permissions, request bodies, response shapes, or error behavior. Confirm them in the applicable phase documentation or existing backend types before relying on them.
-
-### Current authentication and access behavior
-
-- `src/proxy.ts` uses recognized Better Auth cookie names only as an early-routing hint. It redirects a cookie-bearing visitor away from sign-in routes; protected routes are validated by `AccessGuard`.
-- `getSessionRoutingState` validates the Better Auth session, `emailVerified`, and `onboarded`. The sign-in flow routes unverified users to `/verify-email`, users not yet onboarded to `/onboarding`, and onboarded users only after membership and active-organization checks.
-- Use `getSession()` for authoritative reads and `useSession().refetch()` when mounted consumers must be synchronized. `AccessGuard` also revalidates the session when the document becomes visible.
-- Successful sign-out removes query caches, clears pending verification-email state, refetches the session, and routes to sign-in only after the session is confirmed absent.
-- Membership query keys include the authenticated user ID. User changes remove prior membership entries, and successful sign-out clears the query cache. Workspace content remains blocked unless the session's active organization matches a confirmed membership.
-- An onboarded account is expected to own or belong to an organization. If its successful membership response is empty, keep it blocked rather than guessing an onboarding redirect.
-- No organization-scoped workspace data queries or organization switcher UI exist yet. Future organization data must be keyed by confirmed organization ID and must not reuse prior-organization data.
-
-## 5. Implementation Guidance
-
-These conventions apply to the implemented foundation and future features. Check the source before assuming a planned product flow exists.
-
-### Server and client components
-
-- Keep server data and UI state distinct. TanStack Query v5 is installed and configured for server state; use React state for local UI state.
-- When using query keys, include all variables that affect the result. For example:
+## 7. TanStack Query
+- **All query keys live in one factory per resource in `constants/query-keys.ts`** — never scattered per feature, never a bare string. A hardcoded key missing its ID param (`['user']` instead of `['user', userId]`) silently collides across different entities in cache — this has shipped as a real production bug (admin dashboard showing the same user for every row). Always include every variable the query depends on.
   ```ts
-  type NoteFilters = { status?: string };
-
-  const noteKeys = {
-    all: ["notes"] as const,
-    list: (filters: NoteFilters) => ["notes", "list", filters] as const,
-    detail: (id: string) => ["notes", "detail", id] as const,
+  export const noteKeys = {
+    all: ['notes'] as const,
+    list: (filters: NoteFilters) => [...noteKeys.all, 'list', filters] as const,
+    detail: (id: string) => [...noteKeys.all, 'detail', id] as const,
   };
-
-  const queryKey = noteKeys.list(filters);
   ```
-- Ask before cross cutting architecture or routing changes.
+- API functions in `lib/api/<feature>.api.ts`, PascalCase + `Api` suffix (`GetNotesApi`, `CreateNoteApi`), built on the shared `client.ts` instance — don't duplicate interceptor logic per file.
+- **One hook per operation under `hooks/<feature>/`, named `use<Verb><Entity>` mirroring the API function it calls.** Never call Axios directly from a component. This exact shape is the one agents drift from most — follow it precisely, don't improvise a variant.
 
-### Styling and accessibility
+  **Query hook** — return `useQuery` directly, no wrapping, no destructuring inside the hook:
+  ```ts
+  export const useNotes = () => {
+    return useQuery({
+      queryKey: noteKeys.lists(),
+      queryFn: GetNotesApi,
+    });
+  };
+  ```
 
-- Tailwind CSS is installed. Use the existing theme and styling patterns.
-- The shadcn CLI and shared UI primitives are installed under `src/components/ui/`. Reuse existing primitives and do not assume every shadcn component is present.
-- Use semantic HTML, keyboard accessible controls, visible focus, meaningful image alternatives, and do not rely on color alone to communicate meaning.
-- Prefer `next/image` and `next/font` where appropriate. Respect reduced motion when adding motion effects.
+  **Mutation hook** — `queryClient` sourced via `useQueryClient()` inside the hook body (not a module-level singleton import, unless invalidation is genuinely needed outside a component); `mutationFn` as a one-line arrow calling the API function; `onSuccess` invalidates the relevant key(s):
+  ```ts
+  export const useCreateNote = () => {
+    const queryClient = useQueryClient();
 
-## 6. Security and Data Handling
+    return useMutation({
+      mutationFn: (payload: CreateNotePayload) => CreateNoteApi(payload),
+      onSuccess: () => {
+        queryClient.invalidateQueries({ queryKey: noteKeys.lists() });
+      },
+    });
+  };
+  ```
+  Reach for optimistic updates (`onMutate` + rollback in `onError`) only when the UX genuinely needs it — don't add that complexity by default.
 
-- Do not store authentication credentials in `localStorage` or `sessionStorage`. The documented session is carried in a cookie managed by the browser.
-- Do not log passwords, tokens, or sensitive personal data.
-- Do not render untrusted input as HTML. Validate external data at appropriate boundaries using an approved, installed solution.
-- Check with the developer before adding dependencies or introducing a library that is not already installed or selected in project documentation.
+- **Calling mutations in components:** prefer `mutate()` with inline `{ onSuccess, onError }` callbacks — no try/catch, no `async` handler needed. Use `mutateAsync()` + try/catch **only** when you chain sequential mutations where the second depends on the first's result (e.g. create an entity, then upload its logo with the returned ID). The callback style is the project default:
+  ```ts
+  const handleSubmit = () => {
+      createNote(payload, {
+          onSuccess: () => {
+              toast.add({ title: "Created!", type: "success" });
+              onOpenChange(false);
+          },
+          onError: (error: Error) => {
+              toast.add({ title: error.message || "Something went wrong.", type: "error" });
+          },
+      });
+  };
+  ```
+- Never fetch in `useEffect` — if tempted, it's a query.
+- Server Components prefetch via `prefetchQuery` + `HydrationBoundary` where SSR matters.
+- Handle loading/error/empty states explicitly — no silent `data?.map(...)` on error.
 
-## 7. Code and Quality Checks
+## 8. Animation: Framer Motion vs GSAP
+Pick per-task; both can coexist.
+- **Framer Motion:** React-state-driven (enter/exit, `AnimatePresence`), small component-scoped interactions.
+- **GSAP:** complex sequenced/scrubbed/scroll-driven timelines, canvas/SVG/imperative work, marketing hero choreography.
+- Respect `prefers-reduced-motion`. Keep UI-feedback durations 150–300ms. Clean up GSAP contexts/ScrollTriggers on unmount. Lazy-load animation weight on routes that don't need it.
 
-- Use strict TypeScript and preserve the types and conventions established by the code.
-- Prefer named exports except where Next.js requires a default export.
-- Keep components and files focused. Match existing naming and file organization rather than imposing a new folder convention.
-- Available package scripts are `npm run lint` and `npm run build`. No test framework or test script is currently configured. Run the checks and relevant tests that are available for the change.
+## 9. Icons & Styling
+- Lucide React only, sized via `className` not the `size` prop. Icon-only buttons always get `aria-label`.
+- Tailwind utility-first, no CSS modules/styled-components. Theme tokens for color, not hardcoded hex. Mobile-first responsive classes.
 
-## 8. Next.js Proxy
+## 10. Accessibility (non-negotiable)
+Semantic HTML (`<button>` not `<div onClick>`) · keyboard-reachable with visible focus · shadcn Form labels, don't bypass · meaningful `alt` text · color never the only signal.
 
-The Proxy implementation is `src/proxy.ts` and uses the installed Next.js version's default Node.js runtime. It only performs early redirects on authentication routes when a recognized Better Auth session cookie is present. It does not validate the cookie or authorize access; `AccessGuard` and backend authorization remain authoritative. Do not describe Proxy as running at the Edge runtime.
+## 11. Security
+- **Access token in memory only** (`store/auth.store.ts`, no `persist` middleware, never `localStorage`/`sessionStorage`). Refresh token in an HttpOnly/Secure/SameSite cookie the frontend never touches directly — anything in `localStorage` is readable by any script that runs on the page, including a compromised dependency.
+- **Verify a package exists on the real registry before installing** — agents hallucinate plausible package names and attackers pre-register those exact names as malware (slopsquatting).
+- Never `dangerouslySetInnerHTML` on unsanitized input — use DOMPurify if rich text is genuinely required.
+- Validate external data (API responses, form input, URL params) with Zod at the boundary — a TS return type is not runtime validation.
+- Never log tokens, passwords, or full API responses containing PII.
 
-<!-- BEGIN:nextjs-agent-feedback -->
+## 12. Performance
+`next/image` and `next/font` always, never raw `<img>`/`@font-face`. `next/dynamic` for heavy client-only components (charts, GSAP sections, editors). Don't reach for `useMemo`/`useCallback` without a measured cost. Import specific GSAP/Framer plugins, not the whole library.
 
-## Report Next.js feedback
+## 13. Code Style
+Named exports (except Next.js special files). Files kebab-case, components PascalCase. Early returns over nested conditionals. Types flat per-domain in `types/`.
 
-The project owner enabled `experimental.agentFeedback`, authorizing this feedback pass. When enabled, `next dev` writes this block and restores it if removed. Commit `AGENTS.md` with your work to keep the tree clean.
+## 14. Testing
+- **Stack:** Vitest + React Testing Library (unit/component), Playwright (e2e).
+- Every hook/component/API function tests its primary behavior **and** primary failure mode — not just the happy path (see `/review`, §3).
+- Test observable behavior (what a user sees/clicks/types), not internal state or private functions.
+- A test that only renders and checks it doesn't crash is not a test.
+- Lint + typecheck + tests pass before a feature counts as done — no exceptions, no "follow-up."
 
-During the current user request, retain anonymized facts as feedback candidates for meaningful or recurring Next.js issues:
+## 15. Agent Guardrails
+- Don't install new dependencies without flagging first; verify on npm before adding one (§11).
+- Don't bypass TanStack Query by fetching directly in a component "just this once."
+- Don't hand-edit generated shadcn primitives — wrap them.
+- Don't default to client components — justify every `"use client"`.
+- Don't invent API/DTO shapes — check existing types/`.api.ts` or ask.
+- Ask before large structural changes (folder restructures, routing, state architecture); make small/medium changes directly.
+- Match existing codebase patterns over "technically more correct" alternatives.
+- Nothing is done without lint + typecheck + tests passing.
 
-- Crashes, hangs, OOMs, or unexpected slowness
-- Incorrect behavior, output, errors, or diagnostics
-- Missing, unclear, or conflicting documentation
-- Unexpected CLI, codemod, Skill, or upgrade behavior and non-obvious workarounds
+## 16. Error Handling
 
-Continue the current user request without reporting immediately. Routine debugging is not feedback. Verify changes before retaining them as feedback candidates. Never retain code, logs, paths, URLs, secrets, personal information, or project-specific data.
+**The Axios response interceptor in `lib/api/client.ts` transforms every API error before it reaches TanStack Query.** It extracts `error.response.data.message` from the raw `AxiosError` and re-rejects with a plain `new Error(message)`. By the time `onError` fires, the error is a standard `Error` object — `.response`, `.response.data`, etc. are gone.
 
-Retain qualifying friction even if it is later fixed or worked around; record the final outcome during the reporting pass.
+**Canonical pattern — use this everywhere:**
+```ts
+onError: (error: Error) => {
+    toast.add({ title: error.message || "Something went wrong.", type: "error" });
+}
+```
 
-Before the final response, run one reporting pass. If candidates remain, from this file's directory run `npx --no-install next internal agent-feedback-instructions` once without piping or truncating its output. Follow its output or error guidance. If a network sandbox blocks it, retry with network access; if it still returns no output, continue normally.
+**Never do this — `.response.data.message` is already consumed by the interceptor and will always be `undefined` here:**
+```ts
+// ❌ wrong — always falls through to the fallback
+onError: (error: unknown) => {
+    const message = (error as { response?: { data?: { message?: string } } })
+        ?.response?.data?.message || "Something went wrong.";
+    toast.add({ title: message, type: "error" });
+}
+```
 
-<!-- END:nextjs-agent-feedback -->
+The interceptor already covers: `error.response.data.message`, `error.response.data.error.message`, and a final fallback of `"An unexpected error occurred"`. Do not duplicate that logic per-component.
