@@ -1,6 +1,11 @@
 <!-- BEGIN:nextjs-agent-rules -->
+
 # This is NOT the Next.js you know
-This version has breaking changes — APIs, conventions, and file structure may all differ from your training data. Read the relevant guide in `node_modules/next/dist/docs/` before writing any code. Heed deprecation notices.
+
+This version has breaking changes — APIs, conventions, and file structure may all differ from your training data. Read the relevant guide in `node_modules/next/dist/docs/` (resolved from this file's directory; in monorepos the `next` package may not be visible from the repo root) before writing any code. Heed deprecation notices.
+
+This block is written and re-added by `next dev` — verify at `node_modules/next/dist/server/lib/generate-agent-files.js`. Removing it from a diff only re-creates the uncommitted change; committing it with your work keeps the tree clean.
+
 <!-- END:nextjs-agent-rules -->
 
 # AGENTS.MD
@@ -14,23 +19,14 @@ AI coding agent conventions for this codebase. Assume competence, skip basics, f
 Next.js (App Router only) · TypeScript strict · shadcn/ui · Tailwind · TanStack Query v5 · Lucide React · Framer Motion / GSAP (§8) · React Hook Form + Zod.
 Don't introduce a different UI/animation/data-fetching/icon library without asking. Flag it if something in this stack seems wrong for a task — don't silently swap it.
 
-## 3. Session Workflow (JSM Skills, if installed)
-- `/architect` before anything non-trivial — plan, surface decisions, get confirmation before code. Skip only for trivial fixes.
-- `/review` after any feature, before calling it done.
-- `/imprint` after any UI component — captures visual patterns into `ui-registry.md`. Run `/imprint audit` first in an unfamiliar codebase.
-- `/remember restore` at session start, `/remember save` at session end.
-- `/recover` when something breaks: targeted fix → hard reset (context polluted, rebuild fresh) → rethink (foundation itself is wrong).
-
-**Default loop:** `/architect → build → /review → ship`, `/imprint` after every UI component, `/remember` at both ends.
-
-## 4. Core Principles
+## 3. Core Principles
 - **Server Components by default.** `"use client"` only for interactivity/hooks/browser APIs — push the boundary as far down the tree as possible.
 - **Server state → TanStack Query. Client/UI state → React state.** Never `useState`+`useEffect` to mirror data a query already owns.
 - **No premature abstraction.** Duplicate twice before building a generic/config-driven component.
 - **Composition over configuration** — small composable components, not 15 boolean props.
 - **Verify, don't assume.** Confirm a package exists before installing, confirm a backend shape against real types/`.api.ts` before inventing one, confirm existing patterns before introducing new ones (see §12).
 
-## 5. Folder Structure
+## 4. Folder Structure
 ```
 app/
 ├── (auth)/                # public routes, no sidebar
@@ -40,7 +36,7 @@ components/
 ├── ui/                    # shadcn-generated — don't hand-edit
 ├── common/                # Navbar, Sidebar, PageHeader, EmptyState
 ├── forms/                 # LoginForm, RegisterForm, etc.
-hooks/<feature>/           # useNotes.ts, useCreateNote.ts — one hook per operation
+hooks/                     # useUser.ts, useDepartment.ts — one file per feature
 lib/
 ├── api/client.ts          # Axios instance + interceptors
 ├── api/<feature>.api.ts   # one file per feature
@@ -51,9 +47,9 @@ store/                     # Zustand — global client state only (auth token, c
 types/<feature>.types.ts   # flat, per-domain — no feature folders
 constants/routes.ts        # all route strings, one source of truth
 constants/query-keys.ts    # all query key factories, one source of truth
-middleware.ts              # route protection at the edge
+proxy.ts                   # route protection at the edge
 ```
-**Type-first at the top level** (`components/`, `hooks/`, `lib/`, `types/` separated by kind), feature-grouped within. `lib/api/`, `types/`, `components/forms/` stay flat — one file per feature, no folder for a single file. If `middleware.ts` already guards a route group, don't re-check auth inside every page.
+**Type-first at the top level** (`components/`, `hooks/`, `lib/`, `types/` separated by kind), feature-grouped within. `lib/api/`, `types/`, `components/forms/` stay flat — one file per feature, no folder for a single file. If `proxy.ts` already guards a route group, don't re-check auth inside every page.
 
 ## 6. shadcn/ui
 - Check shadcn first for every UI need (dialog, dropdown, tooltip, select, command palette, etc.) before hand-building or reaching for a native API.
@@ -98,6 +94,21 @@ middleware.ts              # route protection at the edge
   };
   ```
   Reach for optimistic updates (`onMutate` + rollback in `onError`) only when the UX genuinely needs it — don't add that complexity by default.
+
+- **Calling mutations in components:** prefer `mutate()` with inline `{ onSuccess, onError }` callbacks — no try/catch, no `async` handler needed. Use `mutateAsync()` + try/catch **only** when you chain sequential mutations where the second depends on the first's result (e.g. create an entity, then upload its logo with the returned ID). The callback style is the project default:
+  ```ts
+  const handleSubmit = () => {
+      createNote(payload, {
+          onSuccess: () => {
+              toast.add({ title: "Created!", type: "success" });
+              onOpenChange(false);
+          },
+          onError: (error: Error) => {
+              toast.add({ title: error.message || "Something went wrong.", type: "error" });
+          },
+      });
+  };
+  ```
 - Never fetch in `useEffect` — if tempted, it's a query.
 - Server Components prefetch via `prefetchQuery` + `HydrationBoundary` where SSR matters.
 - Handle loading/error/empty states explicitly — no silent `data?.map(...)` on error.
@@ -143,5 +154,27 @@ Named exports (except Next.js special files). Files kebab-case, components Pasca
 - Don't invent API/DTO shapes — check existing types/`.api.ts` or ask.
 - Ask before large structural changes (folder restructures, routing, state architecture); make small/medium changes directly.
 - Match existing codebase patterns over "technically more correct" alternatives.
-- Don't skip `/architect` or `/review` to move faster.
 - Nothing is done without lint + typecheck + tests passing.
+
+## 16. Error Handling
+
+**The Axios response interceptor in `lib/api/client.ts` transforms every API error before it reaches TanStack Query.** It extracts `error.response.data.message` from the raw `AxiosError` and re-rejects with a plain `new Error(message)`. By the time `onError` fires, the error is a standard `Error` object — `.response`, `.response.data`, etc. are gone.
+
+**Canonical pattern — use this everywhere:**
+```ts
+onError: (error: Error) => {
+    toast.add({ title: error.message || "Something went wrong.", type: "error" });
+}
+```
+
+**Never do this — `.response.data.message` is already consumed by the interceptor and will always be `undefined` here:**
+```ts
+// ❌ wrong — always falls through to the fallback
+onError: (error: unknown) => {
+    const message = (error as { response?: { data?: { message?: string } } })
+        ?.response?.data?.message || "Something went wrong.";
+    toast.add({ title: message, type: "error" });
+}
+```
+
+The interceptor already covers: `error.response.data.message`, `error.response.data.error.message`, and a final fallback of `"An unexpected error occurred"`. Do not duplicate that logic per-component.
